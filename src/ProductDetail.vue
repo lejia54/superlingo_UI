@@ -12,24 +12,24 @@
           <img :src="product.imageUrl" :alt="product.nameZh || product.nameEn" />
         </div>
         
-        <!-- 右侧文 -->
+        <!-- 右侧文（包含 barcode, nameZh, nameEn, source, quantity 等） -->
         <div class="info-wrapper">
-          <div class="brand-badge" v-if="cleanBrand">
-            ✨ {{ cleanBrand }}
-          </div>
           <div class="product-name-zh" v-if="product.nameZh">
             {{ product.nameZh }}
           </div>
           <div class="product-name-en" v-if="product.nameEn">
             {{ product.nameEn }}
           </div>
-          <div class="barcode-text" v-if="product.barcode">
-            barcode: <span>{{ product.barcode }}</span>
+          
+          <div class="barcode-badge" v-if="product.barcode">
+            🔑 Barcode: <span>{{ product.barcode }}</span>
           </div>
-          <div class="meta-row" v-if="product.quantity || product.source">
-            <span class="meta-tag" v-if="product.quantity">📦 {{ product.quantity }}</span>
+
+          <div class="meta-row">
+            <span class="meta-tag" v-if="product.quantity">📦 规格: {{ product.quantity }}</span>
             <span class="meta-tag source-tag" v-if="product.source">🏷️ 来源: {{ product.source }}</span>
           </div>
+
           <div class="nova-tag-wrapper" v-if="novaInfo">
             <span class="nova-badge" :style="{ backgroundColor: novaInfo.bg, color: novaInfo.color }">
               {{ novaInfo.text }}
@@ -39,10 +39,10 @@
       </div>
     </div>
 
-    <!-- 下半部分：Tab 详细信息卡片 -->
+    <!-- 下半部分：Tab 详细信息卡片（包含 ingredients, categoriesTags, countriesTags 等） -->
     <div class="card tab-card" v-if="hasAnyTabContent">
       <van-tabs v-model:active="activeTab" color="#ff7979" title-active-color="#ff7979" line-width="30px">
-        <!-- 成分列表 -->
+        <!-- 成分列表 (ingredients) -->
         <van-tab title="🥗 成分列表" v-if="parsedIngredients.length > 0">
           <div class="tab-content-padded">
             <div 
@@ -63,15 +63,8 @@
           </div>
         </van-tab>
 
-        <!-- 原料来源 -->
-        <van-tab title="🌾 原料来源" v-if="product.origins">
-          <div class="tab-content-padded plain-card-box">
-            <div class="cute-text-content">🌱 {{ product.origins }}</div>
-          </div>
-        </van-tab>
-
-        <!-- 所属类别 -->
-        <van-tab title="🏷️ 类别" v-if="parsedCategories.length > 0">
+        <!-- 所属类别 (categoriesTags) -->
+        <van-tab title="🏷️ 类别标签" v-if="parsedCategories.length > 0">
           <div class="tab-content-padded">
             <div class="tags-matrix">
               <span 
@@ -89,10 +82,10 @@
           </div>
         </van-tab>
 
-        <!-- 可售国家 -->
+        <!-- 可售国家 (countriesTags) -->
         <van-tab title="🌍 可售国家" v-if="cleanCountries">
           <div class="tab-content-padded plain-card-box">
-            <div class="cute-text-content">✈️ 销售地区: {{ cleanCountries }}</div>
+            <div class="cute-text-content">✈️ 销售地区/国家: {{ cleanCountries }}</div>
           </div>
         </van-tab>
       </van-tabs>
@@ -132,11 +125,7 @@ const stripBrackets = (str?: string) => {
   return str.replace(/^\[|\]$/g, '').trim()
 }
 
-const cleanBrand = computed(() => {
-  if (!props.product.brands) return ''
-  return props.product.brands.replace(/品牌/g, '').trim()
-})
-
+// 加工程度 (novaGroup)
 const novaInfo = computed(() => {
   const group = props.product.novaGroup
   if (group === undefined || group === null || group === 0) return null
@@ -154,6 +143,7 @@ const novaInfo = computed(() => {
   }
 })
 
+// 解析成分列表 (ingredients)
 const parsedIngredients = computed(() => {
   const cleaned = stripBrackets(props.product.ingredients)
   if (!cleaned) return []
@@ -176,17 +166,19 @@ const parsedIngredients = computed(() => {
   })
 })
 
+// 解析类别标签 (categoriesTags)
 const parsedCategories = computed(() => {
   const cleaned = stripBrackets(props.product.categoriesTags)
   if (!cleaned) return []
   return cleaned.split(/[,，]/).map(s => s.trim()).filter(Boolean)
 })
 
+// 解析可售国家 (countriesTags)
 const cleanCountries = computed(() => {
   return stripBrackets(props.product.countriesTags)
 })
 
-// 马卡龙柔和多彩色系矩阵
+// 马卡龙多彩色系
 const categoryColors = [
   { bg: '#e3f2fd', color: '#1976d2' },
   { bg: '#e8f5e9', color: '#388e3c' },
@@ -199,7 +191,6 @@ const categoryColors = [
 const hasAnyTabContent = computed(() => {
   return (
     parsedIngredients.value.length > 0 ||
-    !!props.product.origins ||
     parsedCategories.value.length > 0 ||
     !!cleanCountries.value
   )
@@ -268,17 +259,6 @@ const hasAnyTabContent = computed(() => {
         gap: 6px;
         min-width: 0;
 
-        .brand-badge {
-          display: inline-block;
-          font-size: 13px;
-          font-weight: 600;
-          color: #d63031;
-          background: #ffeaa7;
-          padding: 2px 8px;
-          border-radius: 6px;
-          width: fit-content;
-        }
-
         .product-name-zh {
           font-size: 16px;
           font-weight: 700;
@@ -296,14 +276,17 @@ const hasAnyTabContent = computed(() => {
           white-space: nowrap;
         }
 
-        .barcode-text {
+        .barcode-badge {
           font-size: 11px;
-          color: #b2bec3;
+          color: #d63031;
+          background: #ffeaa7;
+          padding: 2px 6px;
+          border-radius: 4px;
+          width: fit-content;
           font-family: monospace;
 
           span {
-            color: #636e72;
-            font-weight: 500;
+            font-weight: 600;
           }
         }
 
