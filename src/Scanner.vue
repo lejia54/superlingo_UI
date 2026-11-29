@@ -1,26 +1,31 @@
 <template>
   <div class="scanner-container">
-    <div class="scanner-wrapper">
-      <div id="reader" class="reader-box"></div>
-      <div class="scan-mask-tip">请将条形码或二维码放入框内</div>
+    <!-- 摄像头取景框容器 -->
+    <div id="reader" class="reader-box"></div>
+
+    <div class="scanner-tips">
+      <p>📱 请将条形码对准取景框，或点击下方从相册选择</p>
     </div>
 
-    <div class="action-area">
+    <!-- 操作按钮区 -->
+    <div class="action-buttons">
       <van-button 
-        class="album-btn" 
-        color="#2d3436" 
-        round 
+        type="primary" 
         block 
-        @click="handleAlbumScan"
+        round 
+        color="linear-gradient(to right, #ff9a9e, #fad0c4)"
+        @click="triggerFileUpload"
       >
-        从相册选择识别
+        🖼️ 从相册选择图片识别
       </van-button>
+      
+      <!-- 隐藏的文件选择输入框 -->
       <input 
         ref="fileInputRef" 
         type="file" 
         accept="image/*" 
         style="display: none" 
-        @change="onFileChange"
+        @change="handleFileChange" 
       />
     </div>
   </div>
@@ -35,91 +40,85 @@ const emit = defineEmits<{
   (e: 'scan-success', barcode: string): void
 }>()
 
-const html5QrCode = ref<Html5Qrcode | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
-const isScanning = ref(false)
+let html5QrCode: Html5Qrcode | null = null
 
-// 初始化并启动摄像头扫码
-const initScanner = async () => {
+onMounted(async () => {
   try {
-    html5QrCode.value = new Html5Qrcode('reader')
-    const config = { fps: 10, qrbox: { width: 280, height: 180 } }
+    html5QrCode = new Html5Qrcode('reader')
+    const config = { fps: 10, qrbox: { width: 250, height: 150 } }
     
-    isScanning.value = true
-    await html5QrCode.value.start(
+    // 尝试启动后置摄像头
+    await html5QrCode.start(
       { facingMode: 'environment' },
       config,
       (decodedText) => {
-        handleScanSuccess(decodedText)
+        handleSuccess(decodedText)
       },
       (_errorMessage) => {
-        // 忽略扫描过程中的频繁未识别错误
+        // 扫码过程中的实时未命中错误无需理会
       }
     )
   } catch (err) {
-    console.error('摄像头启动失败:', err)
-    showToast('无法调用摄像头，请检查权限或尝试从相册选择')
-    isScanning.value = false
+    console.warn('摄像头启动失败或未授权（网页在非 HTTPS 环境下可能无法调用摄像头）:', err)
   }
-}
+})
 
-// 停止摄像头底层流
-const stopScanner = async () => {
-  if (html5QrCode.value && isScanning.value) {
+onUnmounted(async () => {
+  if (html5QrCode && html5QrCode.isScanning) {
     try {
-      await html5QrCode.value.stop()
-      await html5QrCode.value.clear()
+      await html5QrCode.stop()
     } catch (e) {
-      console.error('停止扫码器出错:', e)
-    } finally {
-      isScanning.value = false
+      console.error('停止扫码器失败:', e)
     }
   }
+})
+
+const handleSuccess = async (barcode: string) => {
+  // 成功识别到条形码，先暂停/关闭摄像头避免重复触发
+  if (html5QrCode && html5QrCode.isScanning) {
+    try {
+      await html5QrCode.stop()
+    } catch (e) {
+      console.error(e)
+    }
+  }
+  emit('scan-success', barcode.trim())
 }
 
-// 成功扫码回调
-const handleScanSuccess = (barcode: string) => {
-  stopScanner().then(() => {
-    emit('scan-success', barcode)
-  })
-}
-
-// 点击从相册选择
-const handleAlbumScan = async () => {
-  // 先停止摄像头底层流，避免冲突
-  await stopScanner()
+// 触发本地相册文件选择
+const triggerFileUpload = () => {
   fileInputRef.value?.click()
 }
 
-// 处理相册图片解析
-const onFileChange = async (e: Event) => {
-  const target = e.target as HTMLInputElement
-  const file = target.files?.[0]
-  if (!file) return
+// 处理相册选中的图片
+const handleFileChange = async (event: Event) => {
+  const target = event.target as HTMLInputElement
+  if (!target.files || target.files.length === 0) return
+  
+  const file = target.files[0]
+  target.value = '' // 清空以便重复选择同一张图
 
-  const qrScanner = new Html5Qrcode('reader')
+  if (!html5QrCode) {
+    html5QrCode = new Html5Qrcode('reader')
+  }
+
   try {
-    const decodedText = await qrScanner.scanFile(file, true)
-    handleScanSuccess(decodedText)
+    showToast({ message: '正在解析图片...', duration: 0 })
+    
+    // 调用 html5-qrcode 的静态文件扫描能力
+    const decodedText = await html5QrCode.scanFile(file, true)
+    showToast.clear()
+    
+    if (decodedText) {
+      handleSuccess(decodedText)
+    }
   } catch (err) {
-    console.error('相册识别失败:', err)
-    showToast('未能在图片中识别出有效条码')
-    initScanner()
-  } finally {
-    try {
-      await qrScanner.clear()
-    } catch {}
-    target.value = ''
+    showToast.clear()
+    console.error('图片条码解析失败详情:', err)
+    showToast('未能从图片中识别出条形码，请确保图片清晰')
   }
 }
-
-onMounted(() => {
-  initScanner()
-})
-
-onUnmounted(() => {
-  stopScanner()
-})
 </script>
 
 <style scoped lang="less">
@@ -127,50 +126,30 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  height: 100%;
-  padding: 20px 16px;
+  padding: 20px;
   box-sizing: border-box;
+  flex: 1;
 
-  .scanner-wrapper {
+  .reader-box {
     width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    position: relative;
-
-    .reader-box {
-      width: 100% !important;
-      max-width: 500px;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #000;
-      border: none !important;
-
-      :deep(video) {
-        width: 100% !important;
-        object-fit: cover;
-      }
-    }
-
-    .scan-mask-tip {
-      margin-top: 16px;
-      font-size: 14px;
-      color: #636e72;
-      text-align: center;
-    }
+    max-width: 400px;
+    min-height: 300px;
+    background: #000000;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
   }
 
-  .action-area {
-    width: 100%;
-    max-width: 500px;
-    padding-bottom: 20px;
+  .scanner-tips {
+    margin: 20px 0;
+    text-align: center;
+    font-size: 13px;
+    color: #636e72;
+  }
 
-    .album-btn {
-      font-size: 16px;
-      font-weight: 500;
-      letter-spacing: 0.5px;
-    }
+  .action-buttons {
+    width: 100%;
+    max-width: 320px;
   }
 }
 </style>
