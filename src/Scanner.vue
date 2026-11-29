@@ -55,12 +55,12 @@ onMounted(async () => {
       (decodedText) => {
         handleSuccess(decodedText)
       },
-      (_errorMessage) => {
+      () => {
         // 扫码过程中的实时未命中错误无需理会
       }
     )
   } catch (err) {
-    console.warn('摄像头启动失败或未授权（网页在非 HTTPS 环境下可能无法调用摄像头）:', err)
+    console.warn('摄像头启动失败或未授权:', err)
   }
 })
 
@@ -75,7 +75,6 @@ onUnmounted(async () => {
 })
 
 const handleSuccess = async (barcode: string) => {
-  // 成功识别到条形码，先暂停/关闭摄像头避免重复触发
   if (html5QrCode && html5QrCode.isScanning) {
     try {
       await html5QrCode.stop()
@@ -91,7 +90,7 @@ const triggerFileUpload = () => {
   fileInputRef.value?.click()
 }
 
-// 处理相册选中的图片
+// 处理相册选中的图片（带 6 秒超时保护）
 const handleFileChange = async (event: Event) => {
   const target = event.target as HTMLInputElement
   if (!target.files || target.files.length === 0) return
@@ -103,20 +102,37 @@ const handleFileChange = async (event: Event) => {
     html5QrCode = new Html5Qrcode('reader')
   }
 
+  showToast({ message: '正在解析图片...', duration: 0 })
+
+  let isFinished = false
+  const timeoutId = setTimeout(() => {
+    if (!isFinished) {
+      isFinished = true
+      showToast.clear()
+      showToast('解析超时，请重试或换一张图片')
+    }
+  }, 6000)
+
   try {
-    showToast({ message: '正在解析图片...', duration: 0 })
-    
-    // 调用 html5-qrcode 的静态文件扫描能力
     const decodedText = await html5QrCode.scanFile(file, true)
-    showToast.clear()
     
-    if (decodedText) {
-      handleSuccess(decodedText)
+    if (!isFinished) {
+      isFinished = true
+      clearTimeout(timeoutId)
+      showToast.clear()
+      
+      if (decodedText) {
+        handleSuccess(decodedText)
+      }
     }
   } catch (err) {
-    showToast.clear()
-    console.error('图片条码解析失败详情:', err)
-    showToast('未能从图片中识别出条形码，请确保图片清晰')
+    if (!isFinished) {
+      isFinished = true
+      clearTimeout(timeoutId)
+      showToast.clear()
+      console.error('图片条码解析失败详情:', err)
+      showToast('未能识别条形码，请确保图片清晰')
+    }
   }
 }
 </script>
