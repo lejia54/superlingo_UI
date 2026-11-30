@@ -34,7 +34,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { Html5Qrcode } from 'html5-qrcode'
-import { showToast } from 'vant'
+import { showToast, closeToast } from 'vant' // 确保这里引入了 closeToast
 
 const emit = defineEmits<{
   (e: 'scan-success', barcode: string): void
@@ -48,16 +48,13 @@ onMounted(async () => {
     html5QrCode = new Html5Qrcode('reader')
     const config = { fps: 10, qrbox: { width: 250, height: 150 } }
     
-    // 尝试启动后置摄像头
     await html5QrCode.start(
       { facingMode: 'environment' },
       config,
       (decodedText) => {
         handleSuccess(decodedText)
       },
-      () => {
-        // 扫码过程中的实时未命中错误无需理会
-      }
+      () => {}
     )
   } catch (err) {
     console.warn('摄像头启动失败或未授权:', err)
@@ -85,18 +82,16 @@ const handleSuccess = async (barcode: string) => {
   emit('scan-success', barcode.trim())
 }
 
-// 触发本地相册文件选择
 const triggerFileUpload = () => {
   fileInputRef.value?.click()
 }
 
-// 处理相册选中的图片（带 6 秒超时保护）
 const handleFileChange = async (event: Event) => {
   const target = event.target as HTMLInputElement
   if (!target.files || target.files.length === 0) return
   
   const file = target.files[0]
-  target.value = '' // 清空以便重复选择同一张图
+  target.value = ''
 
   if (!html5QrCode) {
     html5QrCode = new Html5Qrcode('reader')
@@ -108,7 +103,7 @@ const handleFileChange = async (event: Event) => {
   const timeoutId = setTimeout(() => {
     if (!isFinished) {
       isFinished = true
-      showToast.clear()
+      closeToast() // 使用标准的 closeToast 代替 .clear()
       showToast('解析超时，请重试或换一张图片')
     }
   }, 6000)
@@ -119,7 +114,7 @@ const handleFileChange = async (event: Event) => {
     if (!isFinished) {
       isFinished = true
       clearTimeout(timeoutId)
-      showToast.clear()
+      closeToast() // 使用标准的 closeToast
       
       if (decodedText) {
         handleSuccess(decodedText)
@@ -129,7 +124,7 @@ const handleFileChange = async (event: Event) => {
     if (!isFinished) {
       isFinished = true
       clearTimeout(timeoutId)
-      showToast.clear()
+      closeToast() // 使用标准的 closeToast
       console.error('图片条码解析失败详情:', err)
       showToast('未能识别条形码，请确保图片清晰')
     }
